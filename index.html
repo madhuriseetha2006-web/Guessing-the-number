@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Guess The Number Game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin: 0;
+        padding: 10px;
+    }
+
+    .game {
+        background: white;
+        padding: 25px;
+        border-radius: 15px;
+        width: 100%;
+        max-width: 360px;
+        text-align: center;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+    }
+
+    select, input, button {
+        width: 90%;
+        padding: 10px;
+        margin-top: 10px;
+        font-size: 16px;
+    }
+
+    button {
+        background: #667eea;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+    }
+
+    #playAgain {
+        background: #28a745;
+        display: none;
+    }
+
+    .message {
+        margin-top: 10px;
+        font-weight: bold;
+    }
+
+    .attempts {
+        font-size: 14px;
+        color: #555;
+    }
+
+    /* 🔥 Progress Bar */
+    .bar {
+        height: 10px;
+        width: 90%;
+        background: #eee;
+        margin: 10px auto;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+
+    .fill {
+        height: 100%;
+        width: 0%;
+        transition: width 0.3s;
+    }
+
+    /* Guess history */
+    .history {
+        font-size: 13px;
+        margin-top: 8px;
+        color: #444;
+    }
+
+    canvas {
+        position: fixed;
+        top: 0;
+        left: 0;
+        pointer-events: none;
+    }
+</style>
+</head>
+
+<body>
+
+<canvas id="confetti"></canvas>
+
+<div class="game">
+    <h2>🎯 Guess the Number</h2>
+    <p id="rangeText">Select difficulty</p>
+
+    <select id="difficulty" onchange="setDifficulty()">
+        <option value="">-- Select Difficulty --</option>
+        <option value="easy">Easy (1–50)</option>
+        <option value="medium">Medium (1–100)</option>
+        <option value="hard">Hard (1–200)</option>
+    </select>
+
+    <input type="number" id="guess" placeholder="Enter your guess" disabled>
+
+    <button id="checkBtn" onclick="checkGuess()" disabled>Check</button>
+
+    <!-- 🔥 Hot Cold Bar -->
+    <div class="bar">
+        <div class="fill" id="fill"></div>
+    </div>
+
+    <div class="message" id="message"></div>
+    <div class="attempts" id="attempts"></div>
+    <div class="history" id="history"></div>
+    <div class="history" id="bestScore"></div>
+
+    <button id="playAgain" onclick="resetGame()">🔁 Play Again</button>
+</div>
+
+<audio id="winSound" src="https://assets.mixkit.co/sfx/preview/mixkit-achievement-bell-600.mp3"></audio>
+
+<script>
+let number, attempts, maxAttempts, maxRange;
+let guesses = [];
+
+const bestScoreDiv = document.getElementById("bestScore");
+const savedBest = localStorage.getItem("bestScore");
+if (savedBest) bestScoreDiv.innerHTML = `🏆 Best Score: ${savedBest} attempts`;
+
+function setDifficulty() {
+    const diff = difficulty.value;
+    if (diff === "easy") { maxRange = 50; maxAttempts = 10; }
+    else if (diff === "medium") { maxRange = 100; maxAttempts = 8; }
+    else { maxRange = 200; maxAttempts = 6; }
+
+    number = Math.floor(Math.random() * maxRange) + 1;
+    attempts = 0;
+    guesses = [];
+    history.innerHTML = "";
+    fill.style.width = "0%";
+
+    rangeText.innerHTML = `Guess between 1 and ${maxRange}`;
+    guess.disabled = false;
+    checkBtn.disabled = false;
+    attemptsDiv();
+}
+
+function attemptsDiv() {
+    attemptsEl = document.getElementById("attempts");
+    attemptsEl.innerHTML = `Attempts left: ${maxAttempts - attempts}`;
+}
+
+function checkGuess() {
+    const val = Number(guess.value);
+    if (!val) return;
+
+    attempts++;
+    guesses.push(val);
+    history.innerHTML = `Previous guesses: ${guesses.join(", ")}`;
+    attemptsDiv();
+
+    const diff = Math.abs(val - number);
+    const percent = Math.max(5, 100 - (diff / maxRange) * 100);
+    fill.style.width = percent + "%";
+    fill.style.background = percent > 70 ? "red" : percent > 40 ? "orange" : "blue";
+
+    if (val === number) {
+        message.innerHTML = "🎉 You Win!";
+        winSound.play();
+        updateBestScore();
+        endGame();
+        startConfetti();
+        return;
+    }
+
+    if (attempts >= maxAttempts) {
+        message.innerHTML = `😔 Number was ${number}`;
+        endGame();
+        return;
+    }
+
+    message.innerHTML =
+        diff <= 3 ? "🔥 Very close!" :
+        diff <= 10 ? "🙂 Close!" :
+        "🥶 Far!";
+}
+
+function updateBestScore() {
+    const best = localStorage.getItem("bestScore");
+    if (!best || attempts < best) {
+        localStorage.setItem("bestScore", attempts);
+        bestScoreDiv.innerHTML = `🏆 Best Score: ${attempts} attempts`;
+    }
+}
+
+function endGame() {
+    guess.disabled = true;
+    checkBtn.disabled = true;
+    playAgain.style.display = "block";
+}
+
+function resetGame() {
+    stopConfetti();
+    difficulty.value = "";
+    guess.value = "";
+    guess.disabled = true;
+    checkBtn.disabled = true;
+    playAgain.style.display = "none";
+    message.innerHTML = "";
+    attempts.innerHTML = "";
+    history.innerHTML = "";
+    fill.style.width = "0%";
+}
+
+/* 🎊 CONFETTI */
+const ctx = confetti.getContext("2d");
+let pieces = [];
+function startConfetti() {
+    confetti.width = innerWidth;
+    confetti.height = innerHeight;
+    pieces = Array.from({length:150}, () => ({
+        x: Math.random()*innerWidth,
+        y: Math.random()*innerHeight,
+        r: Math.random()*6+2,
+        d: Math.random()*4+1
+    }));
+    requestAnimationFrame(draw);
+}
+function draw() {
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+    pieces.forEach(p=>{
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+        ctx.fillStyle=`hsl(${Math.random()*360},100%,50%)`;
+        ctx.fill();
+        p.y+=p.d;
+        if(p.y>innerHeight) p.y=0;
+    });
+    confettiAnim=requestAnimationFrame(draw);
+}
+function stopConfetti() {
+    cancelAnimationFrame(confettiAnim);
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+}
+
+/* ⌨ Enter key support */
+guess.addEventListener("keyup", e => {
+    if (e.key === "Enter" && !checkBtn.disabled) checkGuess();
+});
+</script>
+
+</body>
+</html>
